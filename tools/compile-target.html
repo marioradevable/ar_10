@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compile AR Target (.mind)</title>
+<!-- AFRAME build reliably exposes window.MINDAR.IMAGE.Compiler -->
+<script src="../lib/aframe.min.js"></script>
+<script src="../lib/mindar-image-aframe.prod.js"></script>
+<style>
+  body{font-family:'Helvetica Neue',Arial,sans-serif;background:#141210;color:#f3ede1;
+       max-width:640px;margin:0 auto;padding:48px 24px;line-height:1.6;}
+  h1{font-weight:300;font-size:30px;} b{color:#6f8f6b;}
+  .box{border:1px solid #c9bfa9;border-radius:2px;padding:24px;margin:24px 0;}
+  input[type=file]{color:#e4dccb;}
+  button{background:none;color:#f3ede1;border:1.5px solid #f3ede1;border-radius:2px;
+    padding:12px 26px;letter-spacing:.14em;text-transform:uppercase;font-size:13px;cursor:pointer;margin-top:14px;}
+  button:disabled{opacity:.4;cursor:default;}
+  #log{font-size:13px;color:#c9bfa9;white-space:pre-wrap;margin-top:16px;}
+  code{background:#26221d;padding:2px 6px;border-radius:2px;}
+  #status{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#6f8f6b;margin-bottom:8px;}
+</style>
+</head>
+<body>
+  <h1>Compile a target</h1>
+  <p>Turn a scanned background into a <b>.mind</b> tracking file. Do this once per student on your computer, then upload the result to <code>/targets/</code>.</p>
+
+  <div class="box">
+    <div id="status">Loading AR engine…</div>
+    <p><b>1.</b> Choose the scanned drawing (JPG/PNG, ~1000px on the long edge is ideal).</p>
+    <input type="file" id="file" accept="image/*" disabled><br>
+    <button id="go" disabled>Compile → download .mind</button>
+    <div id="log"></div>
+  </div>
+
+  <p style="font-size:13px;color:#c9bfa9;"><b>Good targets</b> have lots of unique detail and contrast (linework, texture, tonal variation). Avoid large flat empty areas, repeating patterns, and near-symmetry. Rename the download to <code>studentid.mind</code>.</p>
+
+<script>
+  const fileEl=document.getElementById("file");
+  const goEl=document.getElementById("go");
+  const log=document.getElementById("log");
+  const statusEl=document.getElementById("status");
+  let img=null;
+
+  // Wait until the MindAR compiler is actually available before enabling the UI.
+  function getCompilerCtor(){
+    if(window.MINDAR && window.MINDAR.IMAGE && window.MINDAR.IMAGE.Compiler) return window.MINDAR.IMAGE.Compiler;
+    if(window.MINDAR && window.MINDAR.Compiler) return window.MINDAR.Compiler; // core build fallback
+    return null;
+  }
+
+  let waited=0;
+  const ready=setInterval(()=>{
+    if(getCompilerCtor()){
+      clearInterval(ready);
+      statusEl.textContent="AR engine ready";
+      fileEl.disabled=false;
+    } else if((waited+=250) > 15000){
+      clearInterval(ready);
+      statusEl.textContent="Engine failed to load";
+      statusEl.style.color="#c98a6f";
+      log.textContent="The MindAR script didn't load. Check your internet connection (the CDN must be reachable) and reload. If you're offline, you'll need internet the first time to fetch the engine.";
+    }
+  },250);
+
+  fileEl.addEventListener("change",()=>{
+    const f=fileEl.files[0]; if(!f)return;
+    const url=URL.createObjectURL(f);
+    img=new Image();
+    img.onload=()=>{goEl.disabled=false;log.textContent=`Loaded ${img.width}×${img.height}. Ready to compile.`;};
+    img.onerror=()=>{log.textContent="Couldn't read that image file.";};
+    img.src=url;
+  });
+
+  goEl.addEventListener("click",async()=>{
+    const Ctor=getCompilerCtor();
+    if(!Ctor){log.textContent="Engine not ready yet — wait a moment and try again.";return;}
+    if(!img){log.textContent="Pick an image first.";return;}
+    goEl.disabled=true; fileEl.disabled=true;
+    log.textContent="Compiling… this can take 10–40s. Keep this tab focused.";
+    try{
+      const compiler=new Ctor();
+      await compiler.compileImageTargets([img],(p)=>{log.textContent=`Compiling… ${Math.round(p)}%`;});
+      const buffer=await compiler.exportData();
+      const blob=new Blob([buffer]);
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(blob);
+      a.download="target.mind";
+      document.body.appendChild(a); a.click(); a.remove();
+      log.textContent="Done ✓  Rename the download to studentid.mind and upload it to /targets/.";
+    }catch(e){
+      log.textContent="Error while compiling: "+(e && e.message ? e.message : e);
+    }
+    goEl.disabled=false; fileEl.disabled=false;
+  });
+</script>
+</body>
+</html>

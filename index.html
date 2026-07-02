@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Loop, Standing Still — AR Exhibition</title>
+<style>
+  :root{
+    --ink:#141210;--paper:#f3ede1;--wash:#e4dccb;
+    --accent:#3a5a3a;--accent-soft:#6f8f6b;--line:#c9bfa9;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--ink);color:var(--paper);
+    font-family:'Helvetica Neue',Arial,sans-serif;line-height:1.5;
+    padding:48px 24px 80px;max-width:760px;margin:0 auto;}
+  header{border-bottom:1px solid var(--line);padding-bottom:28px;margin-bottom:36px;}
+  .eyebrow{font-size:12px;letter-spacing:.28em;text-transform:uppercase;color:var(--accent-soft);}
+  h1{font-weight:300;font-size:clamp(32px,7vw,52px);line-height:1.02;margin:14px 0 16px;}
+  h1 b{font-weight:600;}
+  .lede{color:var(--wash);font-size:15px;max-width:52ch;}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:2px;background:var(--line);border:1px solid var(--line);}
+  a.card{background:var(--ink);color:var(--paper);text-decoration:none;
+    padding:22px 20px;display:flex;flex-direction:column;gap:6px;
+    transition:background .18s;min-height:96px;justify-content:flex-end;}
+  a.card:hover{background:var(--accent);}
+  a.card .num{font-size:11px;letter-spacing:.16em;color:var(--accent-soft);}
+  a.card:hover .num{color:var(--wash);}
+  a.card .nm{font-size:18px;font-weight:400;}
+  footer{margin-top:44px;font-size:12px;color:var(--line);letter-spacing:.04em;}
+</style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">Animation · 5-Day Studio</div>
+    <h1>The Loop,<br><b>Standing Still</b></h1>
+    <p class="lede">Each drawing on the wall holds a hidden loop. Open a name, point your phone at that drawing, and watch the still image begin to move.</p>
+  </header>
+
+  <div class="grid" id="grid"></div>
+
+  <footer>Hold your phone steady over the whole sheet · Works in Safari (iOS) and Chrome (Android)</footer>
+
+<script>
+  const grid = document.getElementById("grid");
+  function render(list){
+    grid.innerHTML = "";
+    list.forEach((s,i)=>{
+      const a=document.createElement("a");
+      a.href=`ar.html?id=${s.id}`;
+      a.className="card";
+      a.innerHTML=`<span class="num">${String(i+1).padStart(2,"0")}</span><span class="nm">${s.name}</span>`;
+      grid.appendChild(a);
+    });
+  }
+  // Always show the test card first, then all students from students.json.
+  const base=[{ id:"card", name:"Test Card" }];
+  fetch("students.json?v="+Date.now())
+    .then(r=> r.ok ? r.json() : {})
+    .then(obj=>{
+      const students=Object.keys(obj).map(id=>({id:id, name:obj[id].name||id}));
+      render(base.concat(students));
+    })
+    .catch(()=> render(base));
+</script>
+</body>
+</html>

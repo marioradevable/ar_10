@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Loop — AR viewer (transparent)</title>
+  <script src="lib/aframe.min.js"></script>
+  <script src="lib/mindar-image-aframe.prod.js"></script>
+  <style>
+    html{height:100%;}
+    body{margin:0;height:100%;background:transparent;font-family:Arial,sans-serif;color:#f3ede1;}
+    #preBg{position:fixed;inset:0;z-index:-3;background:#141210;}
+    a-scene, .a-canvas{background:transparent !important;}
+    .gate{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;
+      justify-content:center;gap:24px;background:#141210;text-align:center;padding:32px;}
+    .gate button{background:none;color:#f3ede1;border:1.5px solid #f3ede1;border-radius:2px;
+      padding:14px 32px;letter-spacing:.16em;text-transform:uppercase;font-size:13px;}
+  </style>
+</head>
+<body>
+  <div class="gate" id="gate">
+    <p style="letter-spacing:.2em;text-transform:uppercase;color:#6f8f6b;font-size:13px;">Transparent loop mode</p>
+    <button id="startBtn">Begin</button>
+  </div>
+  <div id="sceneMount"></div>
+
+  <script>
+  /* Transparent mode expects a video where the DRAWN CONTENT that should
+     stay visible from the paper is keyed out. Two supported source styles:
+       (A) chromaKey: animation over a solid GREEN (#00ff00) fill.
+       (B) alphaPacked: left half = RGB colour, right half = white-on-black mask.
+     Set "mode" per student below. Chroma key is simplest to export from TV Paint. */
+  const STUDENTS = {
+    "demo": { name:"Demo", target:"targets/demo.mind", video:"videos/demo-green.mp4",
+              imageRatio:0.707, mode:"chromaKey", keyColor:[0.0,1.0,0.0], similarity:0.42, smoothness:0.10 },
+  };
+
+  const id=(new URLSearchParams(location.search).get("id")||"demo").toLowerCase();
+  const cfg=STUDENTS[id];
+
+  /* ---- Chroma-key shader: makes a key colour transparent ---- */
+  AFRAME.registerShader("chromakey", {
+    schema:{
+      src:{type:"map"},
+      keyColor:{type:"vec3", default:{x:0,y:1,z:0}},
+      similarity:{type:"number", default:0.4},
+      smoothness:{type:"number", default:0.1}
+    },
+    vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+    fragmentShader:`
+      uniform sampler2D src; uniform vec3 keyColor;
+      uniform float similarity; uniform float smoothness; varying vec2 vUv;
+      void main(){
+        vec4 c=texture2D(src,vUv);
+        float d=distance(c.rgb,keyColor);
+        float a=smoothstep(similarity, similarity+smoothness, d);
+        if(a<0.02) discard;
+        gl_FragColor=vec4(c.rgb,a);
+      }`
+  });
+
+  /* ---- Alpha-packed shader: [colour | mask] side by side ---- */
+  AFRAME.registerShader("alphapacked",{
+    schema:{ src:{type:"map"} },
+    vertexShader:`varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+    fragmentShader:`
+      uniform sampler2D src; varying vec2 vUv;
+      void main(){
+        vec2 cUv=vec2(vUv.x*0.5, vUv.y);
+        vec2 aUv=vec2(vUv.x*0.5+0.5, vUv.y);
+        vec3 col=texture2D(src,cUv).rgb;
+        float a=texture2D(src,aUv).r;
+        if(a<0.02) discard;
+        gl_FragColor=vec4(col,a);
+      }`
+  });
+
+  document.getElementById("startBtn").addEventListener("click",()=>build(cfg));
+
+  function build(cfg){
+    const h=cfg.imageRatio;
+    const shader = cfg.mode==="alphaPacked" ? "alphapacked" : "chromakey";
+    const extra  = cfg.mode==="alphaPacked" ? "" :
+      `keyColor:${cfg.keyColor[0]} ${cfg.keyColor[1]} ${cfg.keyColor[2]}; similarity:${cfg.similarity}; smoothness:${cfg.smoothness};`;
+
+    document.getElementById("sceneMount").innerHTML=`
+      <a-scene mindar-image="imageTargetSrc:${cfg.target}; autoStart:false; uiScanning:no; uiLoading:no; uiError:no; filterMinCF:0.0001; filterBeta:0.001; missTolerance:8"
+        color-space="sRGB" renderer="colorManagement:true" vr-mode-ui="enabled:false" device-orientation-permission-ui="enabled:false">
+        <a-assets>
+          <video id="loopVid" src="${cfg.video}" loop muted playsinline webkit-playsinline crossorigin="anonymous" preload="auto"></video>
+        </a-assets>
+        <a-camera position="0 0 0" look-controls="enabled:false"></a-camera>
+        <a-entity mindar-image-target="targetIndex:0">
+          <a-plane id="plane" width="1" height="${h}" position="0 0 0"
+            material="shader:${shader}; src:#loopVid; transparent:true; ${extra}"></a-plane>
+        </a-entity>
+      </a-scene>`;
+
+    const sceneEl=document.querySelector("a-scene");
+    document.getElementById("gate").style.display="none";
+    const vid=document.getElementById("loopVid");
+    vid.play().then(()=>{vid.pause();vid.currentTime=0;}).catch(()=>{});
+    const start=()=>{const s=sceneEl.systems["mindar-image-system"]; s&&s.start&&s.start();};
+    sceneEl.hasLoaded?start():sceneEl.addEventListener("loaded",start,{once:true});
+    sceneEl.addEventListener("loaded",()=>{
+      const tgt=sceneEl.querySelector("[mindar-image-target]");
+      tgt.addEventListener("targetFound",()=>vid.play().catch(()=>{}));
+      tgt.addEventListener("targetLost",()=>vid.pause());
+    });
+  }
+  </script>
+</body>
+</html>
